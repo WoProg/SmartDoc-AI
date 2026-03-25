@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI阅读助手</title>
+  <!-- Mermaid：用于将后端返回的思维导图语法渲染为 SVG -->
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+  <style>
+    /* ========== 全局：柔和背景与排版 ========== */
+    :root {
+      --bg: linear-gradient(135deg, #e8eef5 0%, #f0e8f4 50%, #e5eef8 100%);
+      --card: #ffffff;
+      --text: #1a1d26;
+      --muted: #5c6370;
+      --accent: #4f6bed;
+      --accent-hover: #3d56d9;
+      --border: rgba(79, 107, 237, 0.15);
+      --shadow: 0 8px 32px rgba(31, 38, 135, 0.12);
+      --radius: 14px;
+      --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+    }
+
+    .page {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 3rem;
+    }
+
+    h1 {
+      font-size: 1.85rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin: 0 0 0.35rem;
+      background: linear-gradient(90deg, #2d3a8c, #6b4f9a);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 1.75rem;
+    }
+
+    /* ========== 卡片容器 ========== */
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      padding: 1.5rem 1.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .card h2 {
+      font-size: 1.05rem;
+      margin: 0 0 1rem;
+      color: #2d3748;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* ========== 表单 ========== */
+    .url-row {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      align-items: stretch;
+    }
+
+    .url-row input[type="url"],
+    .url-row input[type="file"] {
+      flex: 1;
+      min-width: 200px;
+      padding: 0.75rem 1rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      font-size: 1rem;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .url-row input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79, 107, 237, 0.2);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1.35rem;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      transition: background 0.2s, transform 0.1s, opacity 0.2s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    /* 加载中的小转圈 */
+    .spinner {
+      width: 1.1em;
+      height: 1.1em;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+    }
+
+    .btn.loading .spinner {
+      display: inline-block;
+    }
+
+    .btn.loading .btn-text {
+      opacity: 0.9;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ========== 结果区各块 ========== */
+    .result-block {
+      min-height: 3rem;
+      padding: 1rem;
+      background: #f8fafc;
+      border-radius: 10px;
+      border: 1px solid #edf2f7;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.95rem;
+      color: #2d3748;
+    }
+
+    .result-block.empty {
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    #mindmap-container {
+      overflow-x: auto;
+      background: #fff;
+      border-radius: 10px;
+      padding: 1rem;
+      border: 1px solid #edf2f7;
+    }
+
+    #mindmap-container .mermaid {
+      display: flex;
+      justify-content: center;
+    }
+
+    /* 全文预览（可折叠感） */
+    #cleaned-text-block {
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    /* ========== 聊天区 ========== */
+    .chat-log {
+      height: 220px;
+      overflow-y: auto;
+      padding: 0.75rem;
+      background: #f8fafc;
+      border-radius: 10px;
+      border: 1px solid #edf2f7;
+      margin-bottom: 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .chat-msg {
+      margin-bottom: 0.65rem;
+      padding: 0.5rem 0.75rem;
+      border-radius: 8px;
+      max-width: 95%;
+    }
+
+    .chat-msg.user {
+      background: #e8ecff;
+      margin-left: auto;
+      text-align: right;
+    }
+
+    .chat-msg.assistant {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+    }
+
+    .chat-msg .role {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 0.2rem;
+    }
+
+    .chat-row {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .chat-row input {
+      flex: 1;
+      min-width: 160px;
+      padding: 0.65rem 0.9rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      font-size: 0.95rem;
+    }
+
+    .error-banner {
+      display: none;
+      padding: 0.75rem 1rem;
+      background: #fff5f5;
+      border: 1px solid #feb2b2;
+      border-radius: 10px;
+      color: #c53030;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+
+    .error-banner.show {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <h1>AI阅读助手</h1>
+    <p class="subtitle">上传文章/网页/论文（txt/html/pdf），获取摘要、大纲与思维导图；还可基于全文问答。</p>
+
+    <div id="error-banner" class="error-banner" role="alert"></div>
+
+    <!-- 输入区：上传文档 + 提交 -->
+    <div class="card">
+      <h2>上传文档</h2>
+      <div class="url-row">
+        <input type="file" id="document-file" accept=".txt,.html,.htm,.pdf" />
+        <button type="button" class="btn" id="btn-submit" aria-busy="false">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-text">分析文章</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 结果展示区：摘要、大纲、思维导图、清洁正文（预留） -->
+    <div class="card" id="results-panel" style="display: none;">
+      <h2>摘要</h2>
+      <div id="summary-block" class="result-block empty">上传文档后将显示摘要。</div>
+
+      <!-- 聊天：紧挨摘要下方 -->
+      <h2 style="margin-top: 1.5rem;">基于文章问答</h2>
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <div class="chat-row">
+        <input type="text" id="chat-input" placeholder="针对上文内容提问…" />
+        <button type="button" class="btn" id="btn-chat-send">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="btn-text">发送</span>
+        </button>
+      </div>
+
+      <h2 style="margin-top: 1.5rem;">大纲</h2>
+      <div id="outline-block" class="result-block empty">大纲将显示在这里。</div>
+
+      <h2 style="margin-top: 1.5rem;">思维导图</h2>
+      <div id="mindmap-container">
+        <div id="mindmap-block" class="mermaid"></div>
+      </div>
+
+      <h2 style="margin-top: 1.5rem;">提取的正文（清洁文本）</h2>
+      <div id="cleaned-text-block" class="result-block empty">清洁后的文档文本将显示在这里。</div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 全局状态：保存最近一次处理得到的全文，供 /chat 请求使用。
+     * 若文章极长，后端也会使用 Session 兜底，减少超大 JSON 体。
+     */
+    let storedArticleText = "";
+
+    /** 显示或隐藏顶部错误条 */
+    function showError(msg) {
+      const el = document.getElementById("error-banner");
+      el.textContent = msg || "";
+      el.classList.toggle("show", !!msg);
+    }
+
+    /** 按钮进入/退出加载态：禁用 + 转圈 */
+    function setButtonLoading(btn, loading) {
+      btn.disabled = !!loading;
+      btn.classList.toggle("loading", !!loading);
+      btn.setAttribute("aria-busy", loading ? "true" : "false");
+    }
+
+    /** 从模型返回中剥离 ```mermaid ... ``` 代码块，得到纯 Mermaid 语法 */
+    function extractMermaidCode(raw) {
+      if (!raw) return "mindmap\n  root((暂无内容))";
+      const fence = raw.match(/```(?:mermaid)?\s*([\s\S]*?)```/i);
+      if (fence) return fence[1].trim();
+      return raw.trim();
+    }
+
+    /** 初始化 Mermaid：主题与自动启动关闭（我们手动 mermaid.run） */
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: "neutral",
+      securityLevel: "loose",
+      flowchart: { useMaxWidth: true, htmlLabels: true }
+    });
+
+    /** 渲染思维导图区域（保持 #mindmap-block 固定 id，避免多次分析后找不到节点） */
+    async function renderMindmap(mermaidCode) {
+      const host = document.getElementById("mindmap-block");
+      host.removeAttribute("data-processed");
+      host.className = "mermaid";
+      host.textContent = mermaidCode;
+      try {
+        await mermaid.run({ querySelector: "#mindmap-block" });
+      } catch (e) {
+        host.textContent = "思维导图语法解析失败，请查看大纲或原文。\n" + (e.message || e);
+      }
+    }
+
+    /** 提交文档：调用 /process，填充各 div */
+    document.getElementById("btn-submit").addEventListener("click", async function () {
+      const fileInput = document.getElementById("document-file");
+      const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+      showError("");
+      if (!file) {
+        showError("请选择一个要上传的文档（txt/html/pdf）。");
+        return;
+      }
+
+      const btn = document.getElementById("btn-submit");
+      setButtonLoading(btn, true);
+
+      try {
+        const form = new FormData();
+        // 字段名必须与后端 /process 中的 request.files.get("document") 一致
+        form.append("document", file);
+
+        const res = await fetch("/process", {
+          method: "POST",
+          credentials: "same-origin",
+          body: form
+        });
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          throw new Error(data.error || data.message || "请求失败");
+        }
+
+        document.getElementById("results-panel").style.display = "block";
+        document.getElementById("summary-block").textContent = data.summary || "";
+        document.getElementById("summary-block").classList.remove("empty");
+        document.getElementById("outline-block").textContent = data.outline || "";
+        document.getElementById("outline-block").classList.remove("empty");
+        document.getElementById("cleaned-text-block").textContent = data.cleaned_text || "";
+        document.getElementById("cleaned-text-block").classList.remove("empty");
+
+        const fullText = data.cleaned_text || "";
+        // 存到前端变量用于 /chat 时可直接发起（但太大容易卡浏览器/接口）
+        storedArticleText = fullText.length < 100000 ? fullText : "";
+        document.getElementById("chat-log").innerHTML = "";
+
+        const mm = extractMermaidCode(data.mindmap || "");
+        await renderMindmap(mm);
+      } catch (e) {
+        showError(e.message || String(e));
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    /** 发送聊天：调用 /chat */
+    document.getElementById("btn-chat-send").addEventListener("click", async function () {
+      const input = document.getElementById("chat-input");
+      const q = (input.value || "").trim();
+      if (!q) return;
+      // 正文由上次 /process 写入服务端 Session；刷新页面后本地变量可能为空，仍可向 /chat 提问
+
+      const btn = document.getElementById("btn-chat-send");
+      setButtonLoading(btn, true);
+      showError("");
+
+      const log = document.getElementById("chat-log");
+      function appendMsg(role, text) {
+        const div = document.createElement("div");
+        div.className = "chat-msg " + (role === "user" ? "user" : "assistant");
+        div.innerHTML =
+          '<div class="role">' + (role === "user" ? "你" : "助手") + "</div>" +
+          "<div>" + escapeHtml(text).replace(/\n/g, "<br/>") + "</div>";
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+      }
+
+      function escapeHtml(s) {
+        const d = document.createElement("div");
+        d.textContent = s;
+        return d.innerHTML;
+      }
+
+      appendMsg("user", q);
+      input.value = "";
+
+      try {
+        // 优先由服务端 Session 保存全文，避免极长文章导致 POST 体过大；
+        // 若需显式传 article_text，可改为 JSON.stringify({ user_question: q, article_text: storedArticleText })
+        const payload = { user_question: q };
+        // 在体积可控时附带 article_text，与后端「两参数」约定一致；极长正文仅依赖 Session
+        if (storedArticleText && storedArticleText.length < 100000) {
+          payload.article_text = storedArticleText;
+        }
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || "对话失败");
+        }
+        appendMsg("assistant", data.answer || "");
+      } catch (e) {
+        appendMsg("assistant", "出错：" + (e.message || String(e)));
+      } finally {
+        setButtonLoading(btn, false);
+      }
+    });
+
+    document.getElementById("chat-input").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        document.getElementById("btn-chat-send").click();
+      }
+    });
+  </script>
+</body>
+</html>
