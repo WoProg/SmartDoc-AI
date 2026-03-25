@@ -1,0 +1,19 @@
+# AI阅读助手 — Python 依赖（固定版本便于复现环境）
+flask==3.0.3
+requests==2.32.3
+beautifulsoup4==4.12.3
+lxml==5.3.0
+trafilatura==1.12.2
+urllib3==2.2.3
+
+# 以下可选：若后续要用 LangChain 做 RAG、工具链或 Agent，取消注释后安装（当前 app 未 import）
+# langchain-core==0.3.45
+# langchain-community==0.3.20
+# langchain-openai==0.3.9
+
+# 上传 PDF 时抽取文本用（当前前端默认允许 .pdf）
+PyPDF2==3.0.1
+
+# 上传文档解析（用于绕过部分站点反爬/登录限制）
+pypdf==4.2.0
+python-docx==1.1.2
